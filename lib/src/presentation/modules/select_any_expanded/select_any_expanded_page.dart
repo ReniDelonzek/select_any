@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:mobx/mobx.dart';
@@ -306,7 +307,7 @@ class _SelectAnyExpandedPageState extends State<SelectAnyExpandedPage> {
         child: TextField(
           //focusNode: widget.controller.focusNodeSearch,
           controller: widget.controller.filter,
-          autofocus: true,
+          autofocus: !(kIsWeb && defaultTargetPlatform == TargetPlatform.iOS),
           decoration: new InputDecoration(
               prefixIcon: new Icon(Icons.search), hintText: 'Pesquise...'),
           onChanged: (text) {

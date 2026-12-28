@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
@@ -33,12 +34,6 @@ class SelectAnyPage extends StatefulWidget {
     this.controller,
     bool? showBackButton,
   }) {
-    if (controller == null) {
-      controller = SelectAnyController();
-    }
-    controller!.typeDiplay = UtilsPlatform.isMobile ? 1 : 2;
-    controller!.confirmToLoadData = _selectModel!.confirmToLoadData;
-    controller!.init(_selectModel!.title, _selectModel!, data);
     _showBackButton = showBackButton ?? !UtilsPlatform.isAndroid;
   }
 
@@ -52,26 +47,57 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
   final GlobalKey<RefreshIndicatorState> _refreshIndicatorKey =
       new GlobalKey<RefreshIndicatorState>();
 
+  late SelectAnyController _controller;
+
   // indica se está sendo usada a fonte alternativa ou nao
   bool fonteAlternativa = false;
   BuildContext? buildContext;
 
+  bool get _isIOSWeb =>
+      kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  bool get _isMobileWeb =>
+      kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
+
+  bool get _isMobileDevice => UtilsPlatform.isMobile || _isMobileWeb;
+
+  void _initController() {
+    _controller.typeDiplay = _isMobileDevice ? 1 : 2;
+    _controller.confirmToLoadData = widget._selectModel!.confirmToLoadData;
+    _controller.init(
+        widget._selectModel!.title, widget._selectModel!, widget.data);
+  }
+
   @override
   void initState() {
     super.initState();
+    _controller = widget.controller ?? SelectAnyController();
+    _initController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget._selectModel!.openSearchAutomatically == true) {
+      if (mounted && widget._selectModel!.openSearchAutomatically == true) {
         _searchPressed();
       }
     });
   }
 
   @override
+  void didUpdateWidget(covariant SelectAnyPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != null &&
+        widget.controller != oldWidget.controller) {
+      _controller = widget.controller!;
+      _initController();
+    }
+  }
+
+  @override
   void dispose() {
-    widget.controller!.dispose();
+    _controller.dispose();
 
     /// Caso a pesquisa esteja ativa, desativa ela
-    if (widget.controller!.searchIcon.icon == Icons.close) {
+    if (_controller.searchIcon.icon == Icons.close) {
       _searchPressed();
     }
     super.dispose();
@@ -84,27 +110,28 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.controller!.dynamicScreen) {
+    if (_controller.dynamicScreen) {
       if (MediaQuery.of(context).size.width > 800) {
-        if (widget.controller!.typeDiplay != 2) {
-          widget.controller!.typeDiplay = 2;
-          _searchPressed();
+        if (_controller.typeDiplay != 2) {
+          _controller.typeDiplay = 2;
+          if (_controller.searchIcon.icon == Icons.close) {
+            _searchPressed();
+          }
         }
       } else {
-        if (widget.controller!.typeDiplay != 1) {
-          widget.controller!.clearFilters(callDataSource: false);
-          widget.controller!.typeDiplay = 1;
-          if (!(widget.controller!.actualDataSource?.supportPaginate ??
-                  false) &&
-              widget.controller!.loaded) {
+        if (_controller.typeDiplay != 1) {
+          _controller.clearFilters(callDataSource: false);
+          _controller.typeDiplay = 1;
+          if (!(_controller.actualDataSource?.supportPaginate ?? false) &&
+              _controller.loaded) {
             /// Caso a fonte nao suporte paginação, recarrega os dados
             /// Pois os dados carregados na tabela não são completos
-            widget.controller!.setCorretDataSource(offset: -1);
+            _controller.setCorretDataSource(offset: -1);
           }
         }
       }
     }
-    if (!widget.controller!.confirmToLoadData) {
+    if (!_controller.confirmToLoadData) {
       carregarDados();
     }
     return Shortcuts(
@@ -143,24 +170,24 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                               .firstWhere((element) => element is ActionSelect)
                           as ActionSelect,
                       widget.data,
-                      widget.controller!.reloadData,
-                      widget.controller!.actualDataSource);
+                      _controller.reloadData,
+                      _controller.actualDataSource);
                 }
                 return;
               }),
               SearchIntent:
                   CallbackAction<SearchIntent>(onInvoke: (SearchIntent intent) {
-                if (widget.controller!.typeDiplay == 1) {
+                if (_controller.typeDiplay == 1) {
                   _searchPressed();
                 }
-                widget.controller!.focusNodeSearch.requestFocus();
+                _controller.focusNodeSearch.requestFocus();
 
                 return;
               }),
               ExportIntent:
                   CallbackAction<ExportIntent>(onInvoke: (ExportIntent intent) {
-                if (widget.controller!.actualDataSource?.allowExport == true) {
-                  widget.controller!.export(context);
+                if (_controller.actualDataSource?.allowExport == true) {
+                  _controller.export(context);
                 }
                 return;
               }),
@@ -171,21 +198,26 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
               })
             },
             child: Focus(
-                autofocus: true,
+                autofocus: !_isMobileDevice,
                 child: Scaffold(
                   appBar: AppBar(
-                    backgroundColor: widget
-                        .controller!.selectModel!.theme.appBarBackgroundColor,
-                    centerTitle:
-                        widget.controller!.selectModel!.theme.centerTitle,
-                    title: Observer(
-                        builder: (_) => widget.controller!.appBarTitle!),
+                    backgroundColor: _controller
+                        .selectModel!.theme.appBarBackgroundColor,
+                    centerTitle: _controller.selectModel!.theme.centerTitle,
+                    title: Observer(builder: (_) {
+                      if (_controller.searchIcon.icon == Icons.close &&
+                          _controller.typeDiplay == 1) {
+                        return _buildSearchField();
+                      }
+                      return _controller.appBarTitle ??
+                          Text(widget._selectModel!.title);
+                    }),
                     actions: [
                       Observer(builder: (_) {
-                        if (widget.controller!.typeDiplay == 1) {
+                        if (_controller.typeDiplay == 1) {
                           return Container(
-                            padding: widget.controller!.selectModel!.theme
-                                .paddingAppBarActions,
+                            padding: _controller
+                                .selectModel!.theme.paddingAppBarActions,
                             child: Row(children: [
                               IconButton(
                                   splashRadius: 24,
@@ -195,15 +227,15 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                                   icon: Icon(Icons.sort)),
                               IconButton(
                                 splashRadius: 24,
-                                icon: widget.controller!.searchIcon,
+                                icon: _controller.searchIcon,
                                 onPressed: _searchPressed,
                               )
                             ]),
                           );
                         } else {
                           return Container(
-                              padding: widget.controller!.selectModel!.theme
-                                  .paddingAppBarActions,
+                              padding: _controller
+                                  .selectModel!.theme.paddingAppBarActions,
                               child: Row(children: _buildIconButtons()));
                         }
                       })
@@ -243,7 +275,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                     ),
                   ),
                   backgroundColor:
-                      widget.controller!.selectModel!.theme.backgroundColor,
+                      _controller.selectModel!.theme.backgroundColor,
                   body: Builder(builder: (buildContext) {
                     this.buildContext = buildContext;
                     return _getBody();
@@ -252,17 +284,16 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
   }
 
   void onDone() {
-    Navigator.pop(context, widget.controller!.selectedList.toList());
+    Navigator.pop(context, _controller.selectedList.toList());
   }
 
   List<Widget> _buildIconButtons() {
     List<Widget> buttons = [];
-    if (widget.controller!.selectModel!.buttons != null) {
-      for (ActionSelectBase action
-          in widget.controller!.selectModel!.buttons!) {
+    if (_controller.selectModel!.buttons != null) {
+      for (ActionSelectBase action in _controller.selectModel!.buttons!) {
         if ((action.buttonPosition ??
                     widget._selectModel!.theme.defaultButtonPosition)
-                .call((widget.controller!.typeDiplay)) ==
+                .call((_controller.typeDiplay)) ==
             ButtonPosition.APPBAR) {
           buttons.add(action.build(ButtonPosition.APPBAR, () {
             UtilsWidget.onAction(
@@ -270,9 +301,9 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                 null,
                 null,
                 action as ActionSelect,
-                widget.controller!.data,
-                widget.controller!.reloadData,
-                widget.controller!.actualDataSource);
+                _controller.data,
+                _controller.reloadData,
+                _controller.actualDataSource);
           }));
         }
       }
@@ -284,12 +315,12 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
   Widget _getBody() {
     return Observer(builder: (_) {
       Widget content() {
-        if (widget.controller!.typeDiplay == 2) {
+        if (_controller.typeDiplay == 2) {
           return Expanded(
               child: TableDataWidget(widget._selectModel!,
-                  controller: widget.controller!, loadData: false));
+                  controller: _controller, loadData: false));
         } else {
-          if (!widget.controller!.confirmToLoadData == true) {
+          if (!_controller.confirmToLoadData == true) {
             return Expanded(child: _getListBuilder());
           } else {
             return Center(
@@ -299,7 +330,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                     onPressed: () {
                       /// Aqui é vantagem usar o setState, pois toda a tela precisa ser recarregada
                       setState(() {
-                        widget.controller!.confirmToLoadData = false;
+                        _controller.confirmToLoadData = false;
                         carregarDados();
                       });
                     }));
@@ -318,22 +349,22 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
 
   Widget _getListBuilder() {
     return Observer(builder: (_) {
-      if (widget.controller!.loading == true) {
+      if (_controller.loading == true) {
         return new Center(child: new RefreshProgressIndicator());
       }
-      if (widget.controller!.error != null) {
+      if (_controller.error != null) {
         if (widget._selectModel!.alternativeDataSource != null &&
-            widget.controller!.actualDataSource !=
+            _controller.actualDataSource !=
                 widget._selectModel!.alternativeDataSource) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             //usa esse artefato para nao dar problema com o setstate
-            widget.controller!.loaded = false;
+            _controller.loaded = false;
 
             setState(() async {
-              widget.controller!.actualDataSource =
+              _controller.actualDataSource =
                   widget._selectModel!.alternativeDataSource;
-              widget.controller!.setDataSource(
-                  offset: widget.controller!.typeDiplay == 1 ? -1 : 0);
+              _controller.setDataSource(
+                  offset: _controller.typeDiplay == 1 ? -1 : 0);
               carregarDados();
             });
           });
@@ -341,13 +372,13 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
         }
         return FailWidget(
           'Houve uma falha ao recuperar os dados',
-          error: widget.controller!.error,
+          error: _controller.error,
         );
       }
       //_gerarLista((snapshot.data as ResponseData).data);
       return Observer(builder: (_) {
-        if (widget.controller!.showList.isEmpty == true)
-          return widget.controller?.selectModel?.buildEmptyList?.call() ??
+        if (_controller.showList.isEmpty == true)
+          return _controller.selectModel?.buildEmptyList?.call() ??
               Center(child: new Text('Nenhum registro encontrado'));
         else {
           return Column(
@@ -355,47 +386,44 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async {
-                    widget.controller!.reloadData();
+                    _controller.reloadData();
                   },
                   key: _refreshIndicatorKey,
                   child: NotificationListener<ScrollNotification>(
                       onNotification: (ScrollNotification scrollInfo) {
                         /// não é necessário nenhuma ação caso não suporte paginação, pois os dados já estaram completos na tela
-                        if (widget
-                            .controller!.actualDataSource!.supportPaginate) {
+                        if (_controller.actualDataSource!.supportPaginate) {
                           if (scrollInfo is ScrollEndNotification &&
                               scrollInfo.metrics.extentAfter == 0) {
-                            if (widget.controller!.total == 0 ||
-                                widget.controller!.page *
-                                        widget.controller!.quantityItensPage <=
-                                    widget.controller!.total) {
-                              if (widget.controller!.searchText.isEmpty) {
-                                widget.controller!.page++;
-                                widget.controller!
-                                    .setDataSource(loadMore: true);
+                            if (_controller.total == 0 ||
+                                _controller.page *
+                                        _controller.quantityItensPage <=
+                                    _controller.total) {
+                              if (_controller.searchText.isEmpty) {
+                                _controller.page++;
+                                _controller.setDataSource(loadMore: true);
                               } else {
-                                widget.controller!.page++;
-                                widget.controller!
-                                    .setDataSourceSearch(loadMore: true);
+                                _controller.page++;
+                                _controller.setDataSourceSearch(loadMore: true);
                               }
                             } else {
-                              widget.controller!.loadingMore = false;
+                              _controller.loadingMore = false;
                             }
                           }
                         }
                         return true;
                       },
                       child: ListView.builder(
-                          itemCount: widget.controller!.showList.length,
+                          itemCount: _controller.showList.length,
                           itemBuilder: (context, index) {
                             return Observer(
                                 builder: (_) => _getItemList(
-                                    widget.controller!.showList[index], index));
+                                    _controller.showList[index], index));
                           })),
                 ),
               ),
               Observer(builder: (_) {
-                if (widget.controller!.loadingMore) {
+                if (_controller.loadingMore) {
                   return Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: CircularProgressIndicator(),
@@ -406,11 +434,11 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
               if (widget._selectModel!.listBottomBuilder != null)
                 widget._selectModel!.listBottomBuilder!(CustomBottomBuilderArgs(
                     context,
-                    widget.controller!.actualFilters ??
-                        widget.controller!.buildFilterExpression(),
-                    widget.controller!.loaded,
-                    widget.controller!.actualDataSource,
-                    widget.controller!.list))
+                    _controller.actualFilters ??
+                        _controller.buildFilterExpression(),
+                    _controller.loaded,
+                    _controller.actualDataSource,
+                    _controller.list))
             ],
           );
         }
@@ -418,38 +446,42 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
     });
   }
 
+  Widget _buildSearchField() {
+    return Container(
+      alignment: Alignment.topRight,
+      constraints: BoxConstraints(maxWidth: 300),
+      child: TextField(
+        focusNode: _controller.focusNodeSearch,
+        controller: _controller.filter,
+        autofocus: !_isIOSWeb,
+        decoration: new InputDecoration(
+            prefixIcon: new Icon(Icons.search), hintText: 'Pesquise...'),
+        onChanged: (text) {
+          _controller.filterChanged();
+        },
+        onSubmitted:
+            _controller.selectModel!.dataSource.allowOnSubmittSearch
+                ? (_) {
+                    _controller.onSubmittedSearch();
+                  }
+                : null,
+      ),
+    );
+  }
+
   void _searchPressed() {
-    if (widget.controller!.searchIcon.icon == Icons.search &&
-        widget.controller!.typeDiplay == 1) {
-      widget.controller!.searchIcon = Icon(Icons.close);
-      widget.controller!.appBarTitle = Container(
-        alignment: Alignment.topRight,
-        constraints: BoxConstraints(maxWidth: 300),
-        child: TextField(
-          focusNode: widget.controller!.focusNodeSearch,
-          controller: widget.controller!.filter,
-          autofocus: true,
-          decoration: new InputDecoration(
-              prefixIcon: new Icon(Icons.search), hintText: 'Pesquise...'),
-          onChanged: (text) {
-            widget.controller!.filterChanged();
-          },
-          onSubmitted:
-              widget.controller!.selectModel!.dataSource.allowOnSubmittSearch
-                  ? (_) {
-                      widget.controller!.onSubmittedSearch();
-                    }
-                  : null,
-        ),
-      );
+    if (_controller.searchIcon.icon == Icons.search &&
+        _controller.typeDiplay == 1) {
+      _controller.searchIcon = Icon(Icons.close);
     } else {
-      widget.controller!.searchIcon = new Icon(Icons.search);
-      widget.controller!.appBarTitle = new Text(widget._selectModel!.title);
-      if (widget.controller!.filter.text.isNotEmpty ||
-          widget.controller!.searchText.isNotEmpty) {
-        widget.controller!.searchText = '';
-        widget.controller!.filter.clear();
-        widget.controller!.filterChanged(reload: true);
+      _controller.focusNodeSearch.unfocus();
+      _controller.searchIcon = new Icon(Icons.search);
+      _controller.appBarTitle = new Text(widget._selectModel!.title);
+      if (_controller.filter.text.isNotEmpty ||
+          _controller.searchText.isNotEmpty) {
+        _controller.searchText = '';
+        _controller.filter.clear();
+        _controller.filterChanged(reload: true);
       }
     }
   }
@@ -462,8 +494,8 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
             leading: widget._selectModel!.typeSelect == TypeSelect.MULTIPLE
                 ? Checkbox(
                     onChanged: (newValue) {
-                      widget.controller!
-                          .updateSelectItem(itemSelect, newValue ?? true);
+                      _controller.updateSelectItem(
+                          itemSelect, newValue ?? true);
                     },
                     value: itemSelect.isSelected)
                 : null,
@@ -475,12 +507,11 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                     itemSelect.strings.entries.toList()[1], itemSelect.object)
                 : null,
             onTap: () async {
-              UtilsWidget.cbOnTap(
-                  context, itemSelect, index, widget.controller!);
+              UtilsWidget.cbOnTap(context, itemSelect, index, _controller);
             },
             onLongPress: () {
               UtilsWidget.tratarOnLongPres(
-                  context, itemSelect, index, widget.controller!);
+                  context, itemSelect, index, _controller);
             },
           ));
     } else {
@@ -488,11 +519,11 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () {
-            UtilsWidget.cbOnTap(context, itemSelect, index, widget.controller!);
+            UtilsWidget.cbOnTap(context, itemSelect, index, _controller);
           },
           onLongPress: () {
             UtilsWidget.tratarOnLongPres(
-                context, itemSelect, index, widget.controller!);
+                context, itemSelect, index, _controller);
           },
           child: Padding(
             padding: const EdgeInsets.all(16.0),
@@ -501,8 +532,8 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                     children: [
                       Checkbox(
                         onChanged: (newValue) {
-                          widget.controller!
-                              .updateSelectItem(itemSelect, newValue ?? true);
+                          _controller.updateSelectItem(
+                              itemSelect, newValue ?? true);
                         },
                         value: itemSelect.isSelected,
                       ),
@@ -553,11 +584,11 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
     if ((linha.enclosure != null || linha.customLine != null)) {
       if (linha.customLine != null) {
         return linha.customLine!(CustomLineData(
-            data: map, typeScreen: widget.controller!.typeDiplay));
+            data: map, typeScreen: _controller.typeDiplay));
       }
       return Text(linha.enclosure!.replaceAll('???', valor?.toString() ?? ''),
           style: linha.textStyle?.call(objFormatData) ??
-              widget.controller!.selectModel!.theme.defaultTextStyle);
+              _controller.selectModel!.theme.defaultTextStyle);
     } else {
       if ((valor == null || valor.toString().isEmpty) &&
           linha.showSizedBoxWhenEmpty == true) {
@@ -565,7 +596,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
       }
       return Text(valor?.toString() ?? '',
           style: linha.textStyle?.call(objFormatData) ??
-              widget.controller!.selectModel!.theme.defaultTextStyle);
+              _controller.selectModel!.theme.defaultTextStyle);
     }
   }
 
@@ -600,7 +631,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
       for (ActionSelectBase action in widget._selectModel!.buttons!) {
         if ((action.buttonPosition ??
                     widget._selectModel!.theme.defaultButtonPosition)
-                .call((widget.controller!.typeDiplay)) ==
+                .call((_controller.typeDiplay)) ==
             ButtonPosition.BOTTOM) {
           widgets.add(action.build(ButtonPosition.BOTTOM, () {
             UtilsWidget.onAction(
@@ -608,9 +639,9 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                 null,
                 null,
                 action as ActionSelect,
-                widget.controller!.data,
-                widget.controller!.reloadData,
-                widget.controller!.actualDataSource);
+                _controller.data,
+                _controller.reloadData,
+                _controller.actualDataSource);
           }));
         }
       }
@@ -620,7 +651,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
   }
 
   void carregarDados() async {
-    if (!widget.controller!.loaded) {
+    if (!_controller.loaded) {
       final Map? args =
           ModalRoute.of(context)!.settings.arguments as Map<dynamic, dynamic>?;
       if (args?.containsKey('data') ?? false) {
@@ -629,11 +660,10 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
         }
         widget.data!.addAll(args!['data']);
       }
-      widget.controller!.data = widget.data;
-      widget.controller!.actualDataSource = widget._selectModel!.dataSource;
-      widget.controller!
-          .setDataSource(offset: widget.controller!.typeDiplay == 1 ? -1 : 0);
-      widget.controller!.loaded = true;
+      _controller.data = widget.data;
+      _controller.actualDataSource = widget._selectModel!.dataSource;
+      _controller.setDataSource(offset: _controller.typeDiplay == 1 ? -1 : 0);
+      _controller.loaded = true;
     }
   }
 
@@ -645,34 +675,31 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
               content: SingleChildScrollView(
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: widget.controller!.selectModel!.lines
+                    children: _controller.selectModel!.lines
                         .where((element) => element.enableSorting)
                         .map((e) => ListTile(
                               onTap: () {
                                 EnumTypeSort typeSort = EnumTypeSort.ASC;
-                                if (widget.controller!.itemSort != null &&
-                                    widget.controller!.itemSort!.line!.key ==
-                                        e.key) {
-                                  if (widget.controller!.itemSort!.typeSort ==
+                                if (_controller.itemSort != null &&
+                                    _controller.itemSort!.line!.key == e.key) {
+                                  if (_controller.itemSort!.typeSort ==
                                       EnumTypeSort.ASC) {
                                     typeSort = EnumTypeSort.DESC;
                                   }
                                 }
-                                widget.controller!.itemSort = ItemSort(
-                                    indexLine: widget
-                                        .controller!.selectModel!.lines
+                                _controller.itemSort = ItemSort(
+                                    indexLine: _controller.selectModel!.lines
                                         .indexWhere(
                                             (element) => element.key == e.key),
                                     line: e,
                                     typeSort: typeSort);
 
-                                widget.controller!.updateSortCollumn();
+                                _controller.updateSortCollumn();
                                 Navigator.pop(alertContext);
                               },
                               title: Text(e.name ?? e.key),
-                              leading: widget.controller!.itemSort?.line?.key ==
-                                      e.key
-                                  ? (widget.controller!.itemSort!.typeSort ==
+                              leading: _controller.itemSort?.line?.key == e.key
+                                  ? (_controller.itemSort!.typeSort ==
                                           EnumTypeSort.ASC
                                       ? Icon(Icons.arrow_upward)
                                       : Icon(Icons.arrow_downward))

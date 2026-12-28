@@ -63,6 +63,8 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
 
   bool get _isMobileDevice => UtilsPlatform.isMobile || _isMobileWeb;
 
+  bool get _showInlineSearchBar => _isIOSWeb;
+
   void _initController() {
     _controller.typeDiplay = _isMobileDevice ? 1 : 2;
     _controller.confirmToLoadData = widget._selectModel!.confirmToLoadData;
@@ -77,7 +79,11 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
     _initController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget._selectModel!.openSearchAutomatically == true) {
-        _searchPressed();
+        if (_controller.typeDiplay == 2) {
+          _controller.focusNodeSearch.requestFocus();
+        } else if (!_showInlineSearchBar) {
+          _searchPressed();
+        }
       }
     });
   }
@@ -205,7 +211,8 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                         .selectModel!.theme.appBarBackgroundColor,
                     centerTitle: _controller.selectModel!.theme.centerTitle,
                     title: Observer(builder: (_) {
-                      if (_controller.searchIcon.icon == Icons.close &&
+                      if (!_showInlineSearchBar &&
+                          _controller.searchIcon.icon == Icons.close &&
                           _controller.typeDiplay == 1) {
                         return _buildSearchField();
                       }
@@ -225,11 +232,12 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
                                     showDialogSorts(context);
                                   },
                                   icon: Icon(Icons.sort)),
-                              IconButton(
-                                splashRadius: 24,
-                                icon: _controller.searchIcon,
-                                onPressed: _searchPressed,
-                              )
+                              if (!_showInlineSearchBar)
+                                IconButton(
+                                  splashRadius: 24,
+                                  icon: _controller.searchIcon,
+                                  onPressed: _searchPressed,
+                                )
                             ]),
                           );
                         } else {
@@ -340,6 +348,8 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
 
       return Column(
         children: [
+          if (_showInlineSearchBar && _controller.typeDiplay == 1)
+            _buildInlineSearchBar(),
           widget._selectModel?.buildTopWidget?.call() ?? SizedBox(),
           content()
         ],
@@ -446,6 +456,51 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
     });
   }
 
+  Widget _buildInlineSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _controller.filter,
+        builder: (context, value, _) {
+          return TextField(
+            focusNode: _controller.focusNodeSearch,
+            controller: _controller.filter,
+            autofocus: false,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Pesquise...',
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              suffixIcon: value.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () {
+                        _controller.searchText = '';
+                        _controller.filter.clear();
+                        _controller.filterChanged(reload: true);
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (text) {
+              _controller.filterChanged();
+            },
+            onSubmitted:
+                _controller.selectModel!.dataSource.allowOnSubmittSearch
+                    ? (_) {
+                        _controller.onSubmittedSearch();
+                      }
+                    : null,
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildSearchField() {
     return Container(
       alignment: Alignment.topRight,
@@ -453,7 +508,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
       child: TextField(
         focusNode: _controller.focusNodeSearch,
         controller: _controller.filter,
-        autofocus: !_isIOSWeb,
+        autofocus: true,
         decoration: new InputDecoration(
             prefixIcon: new Icon(Icons.search), hintText: 'Pesquise...'),
         onChanged: (text) {

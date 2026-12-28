@@ -204,7 +204,7 @@ class _SelectAnyPageState extends State<SelectAnyPage> {
               })
             },
             child: Focus(
-                autofocus: !_isMobileDevice,
+                autofocus: false,
                 child: Scaffold(
                   appBar: AppBar(
                     backgroundColor: _controller

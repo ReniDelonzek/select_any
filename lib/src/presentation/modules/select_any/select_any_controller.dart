@@ -338,7 +338,6 @@ abstract class _SelectAnyBase with Store {
             Duration(milliseconds: selectModel!.dataSource.searchDelay), () {
           /// Só executa a pesquisa se o input não tiver mudado e já não tenha sido executada
           if (tempSearchText == filter.text.trim() && !_hasSearchedAlready) {
-            list.clear();
             page = 1;
             setDataSourceSearch(
                 offset: selectModel!.dataSource.supportPaginate

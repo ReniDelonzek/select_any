@@ -93,43 +93,46 @@ class TableDataWidget extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Observer(builder: (_) {
-                          if (!controller.showSearch) {
-                            return SizedBox();
-                          }
-                          return Row(mainAxisSize: MainAxisSize.min, children: [
-                            Container(
-                                width: 300,
-                                child: TextField(
-                                  focusNode: controller.focusNodeSearch,
-                                  decoration:
-                                      InputDecoration(hintText: 'Pesquisar'),
-                                  controller: controller.filter,
-                                  onChanged: (text) {
-                                    controller.filterChanged();
+                        Semantics(
+                          container: true,
+                          child: Observer(builder: (_) {
+                            if (!controller.showSearch) {
+                              return SizedBox();
+                            }
+                            return Row(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                  width: 300,
+                                  child: TextField(
+                                    focusNode: controller.focusNodeSearch,
+                                    decoration:
+                                        InputDecoration(hintText: 'Pesquisar'),
+                                    controller: controller.filter,
+                                    onChanged: (text) {
+                                      controller.filterChanged();
+                                    },
+                                    onSubmitted: controller.selectModel!
+                                            .dataSource.allowOnSubmittSearch
+                                        ? (_) {
+                                            controller.onSubmittedSearch();
+                                          }
+                                        : null,
+                                  )),
+                              SizedBox(width: 8),
+                              IconButton(
+                                  splashRadius: 24,
+                                  tooltip: 'Opções de pesquisa',
+                                  onPressed: () async {
+                                    var newType = await UtilsWidget
+                                        .showDialogChangeTypeSearch(
+                                            context, controller.typeSearch);
+                                    controller.updateTypeSearch(newType);
                                   },
-                                  onSubmitted: controller.selectModel!
-                                          .dataSource.allowOnSubmittSearch
-                                      ? (_) {
-                                          controller.onSubmittedSearch();
-                                        }
-                                      : null,
-                                )),
-                            SizedBox(width: 8),
-                            IconButton(
-                                splashRadius: 24,
-                                tooltip: 'Opções de pesquisa',
-                                onPressed: () async {
-                                  var newType = await UtilsWidget
-                                      .showDialogChangeTypeSearch(
-                                          context, controller.typeSearch);
-                                  controller.updateTypeSearch(newType);
-                                },
-                                icon: Icon(
-                                  Icons.saved_search,
-                                )),
-                          ]);
-                        }),
+                                  icon: Icon(
+                                    Icons.saved_search,
+                                  )),
+                            ]);
+                          }),
+                        ),
 
                         /// fonteDadoAtual pode ser null caso o carregarDados seja false
                         if (controller.actualDataSource?.allowExport == true)
@@ -177,7 +180,7 @@ class TableDataWidget extends StatelessWidget {
 
           List<DataRow> rows = [];
           List<ItemSelect> subList = [];
-          if (!controller.loading) {
+          if (!controller.loading || controller.list.isNotEmpty) {
             int start =
                 (controller.page - 1).abs() * controller.quantityItensPage;
             int end = controller.page * controller.quantityItensPage;

@@ -191,7 +191,7 @@ class MySnackBar extends StatefulWidget implements SnackBar {
   HitTestBehavior? get hitTestBehavior => null;
 
   @override
-  bool? get persist => false;
+  bool get persist => false;
 }
 
 class _MySnackBarState extends State<MySnackBar> {

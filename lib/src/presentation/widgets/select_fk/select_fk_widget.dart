@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:mobx/mobx.dart';
@@ -135,7 +136,7 @@ class SelectFKWidget extends StatelessWidget {
     if (controller.selectModel == null) {
       controller.selectModel = SelectModel(
           customListTitle ?? title, id, lines, dataSource, TypeSelect.SIMPLE,
-          openSearchAutomatically: !UtilsPlatform.isMobile,
+          openSearchAutomatically: !_isMobileDevice,
           actions: actions,
           buttons: buttons,
           showInCards: showInCards,
@@ -150,6 +151,12 @@ class SelectFKWidget extends StatelessWidget {
     controller.setDefaultSelection = setDefaultSelectionList;
   }
 
+  static bool get _isMobileDevice =>
+      UtilsPlatform.isMobile ||
+      (kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.iOS ||
+              defaultTargetPlatform == TargetPlatform.android));
+
   @override
   Widget build(BuildContext context) {
     return FocusableActionDetector(
@@ -157,7 +164,7 @@ class SelectFKWidget extends StatelessWidget {
       onShowFocusHighlight: (bool b) {
         controller.inFocus = b;
       },
-      autofocus: true,
+      autofocus: !_isMobileDevice,
       child: Column(
           crossAxisAlignment: typeView != TypeView.selectable
               ? CrossAxisAlignment.start

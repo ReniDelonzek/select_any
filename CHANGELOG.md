@@ -1,3 +1,7 @@
+## 1.4.1
+* fix: show inline search bar on iOS web so virtual keyboard opens on first tap
+* fix: keep desktop table search input focused during web search updates
+* fix: update MySnackBar.persist return type to bool for Flutter 3.38 compatibility
 ## 1.4.0
 fix: snackbar implementation
 ## 1.3.1
